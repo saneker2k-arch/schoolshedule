@@ -1,6 +1,7 @@
 package com.example.schedule
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.remember
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -34,7 +35,7 @@ class ScheduleWidget : GlanceAppWidget() {
             Image(
                 provider = ImageProvider(bmp),
                 contentDescription = "Расписание",
-                modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>()),
+                modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
                 contentScale = ContentScale.FillBounds
             )
         }
