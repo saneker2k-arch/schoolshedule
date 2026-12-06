@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
@@ -77,9 +78,12 @@ object Renderer {
         c.drawRect(rect, p)
 
         // сглаженные скруглённые углы
+        val outside = Path()
+        outside.addRoundRect(rect, r, r, Path.Direction.CW)
+        outside.fillType = Path.FillType.INVERSE_WINDING
         val mask = Paint(Paint.ANTI_ALIAS_FLAG)
-        mask.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        c.drawRoundRect(rect, r, r, mask)
+        mask.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        c.drawPath(outside, mask)
 
         val b = Paint(Paint.ANTI_ALIAS_FLAG)
         b.style = Paint.Style.STROKE
