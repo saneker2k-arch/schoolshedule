@@ -31,7 +31,6 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
                 try {
                     glanceAppWidget.updateAll(context)
                     ScheduleSmallWidget().updateAll(context)
-                    LockNotification.refresh(context)
                 } finally {
                     pending.finish()
                 }
@@ -45,7 +44,7 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
 
         fun scheduleNext(context: Context) {
             val am = context.getSystemService(AlarmManager::class.java)
-            val at = Schedule.nextBoundary(LocalDateTime.now())
+            val at = Schedule.nextUpdate(LocalDateTime.now())
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val intent = Intent(context, ScheduleWidgetReceiver::class.java).setAction(ACTION_TICK)
             val pi = PendingIntent.getBroadcast(

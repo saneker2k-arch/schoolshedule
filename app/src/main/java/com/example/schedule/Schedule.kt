@@ -1,6 +1,7 @@
 package com.example.schedule
 
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -11,8 +12,10 @@ data class ScheduleView(
     val title: String,
     val subtitle: String,
     val lessons: List<Lesson>,
-    val current: Int,      // индекс идущего урока или -1
-    val doneBefore: Int    // уроки с индексом меньше этого уже прошли
+    val current: Int,       // индекс идущего урока или -1
+    val doneBefore: Int,    // уроки с индексом меньше этого уже прошли
+    val progress: Float,    // 0..1 или -1, если полоску не показываем
+    val topRight: String    // надпись справа сверху, например "2 урок"
 )
 
 object Schedule {
@@ -54,6 +57,17 @@ object Schedule {
     fun lessonsFor(day: DayOfWeek): List<Lesson> =
         subjects[day].orEmpty().mapIndexed { i, n -> Lesson(n, bells[i].first, bells[i].second) }
 
+    private fun minsLeft(now: LocalTime, end: LocalTime): Long {
+        val sec = Duration.between(now, end).seconds
+        return (sec + 59) / 60
+    }
+
+    private fun frac(from: LocalTime, to: LocalTime, now: LocalTime): Float {
+        val total = Duration.between(from, to).seconds.toFloat()
+        val el = Duration.between(from, now).seconds.toFloat()
+        return if (total <= 0f) 0f else (el / total).coerceIn(0f, 1f)
+    }
+
     fun view(now: LocalDateTime): ScheduleView {
         val today = now.toLocalDate()
         val l = lessonsFor(today.dayOfWeek)
@@ -62,18 +76,21 @@ object Schedule {
         if (l.isNotEmpty()) {
             val cur = l.indexOfFirst { !t.isBefore(it.start) && t.isBefore(it.end) }
             if (cur >= 0) {
-                return ScheduleView(l[cur].name, "до ${time(l[cur].end)}", l, cur, cur)
+                return ScheduleView(
+                    l[cur].name, "до конца ${minsLeft(t, l[cur].end)} мин", l, cur, cur,
+                    frac(l[cur].start, l[cur].end, t), "${cur + 1} урок"
+                )
             }
             val next = l.indexOfFirst { t.isBefore(it.start) }
             if (next > 0) {
                 return ScheduleView(
                     "Перемена",
-                    "до ${time(l[next].start)} · дальше ${l[next].name}",
-                    l, -1, next
+                    "до звонка ${minsLeft(t, l[next].start)} мин · дальше ${l[next].name}",
+                    l, -1, next, frac(l[next - 1].end, l[next].start, t), "перемена"
                 )
             }
             if (next == 0) {
-                return ScheduleView("Скоро уроки", "первый в ${time(l[0].start)} · ${l[0].name}", l, -1, 0)
+                return ScheduleView("Скоро уроки", "первый в ${time(l[0].start)} · ${l[0].name}", l, -1, 0, -1f, "")
             }
         }
 
@@ -83,10 +100,10 @@ object Schedule {
         val nl = lessonsFor(d.dayOfWeek)
         val whenText = if (d == today.plusDays(1)) "завтра" else whenWord.getValue(d.dayOfWeek)
         val title = if (l.isEmpty()) "Выходной" else "Уроки закончились"
-        return ScheduleView(title, "$whenText: ${nl.size} уроков, начало в ${time(nl[0].start)}", nl, -1, 0)
+        return ScheduleView(title, "$whenText: ${nl.size} уроков, начало в ${time(nl[0].start)}", nl, -1, 0, -1f, "")
     }
 
-    // Две короткие строки для маленького виджета и уведомления: "сейчас" и "дальше"
+    // Две короткие строки для маленького виджета: "сейчас" и "дальше"
     fun brief(now: LocalDateTime): Pair<String, String> {
         val l = lessonsFor(now.dayOfWeek)
         val t = now.toLocalTime()
@@ -94,10 +111,10 @@ object Schedule {
             val cur = l.indexOfFirst { !t.isBefore(it.start) && t.isBefore(it.end) }
             if (cur >= 0) {
                 val second = if (cur + 1 < l.size) "Дальше: ${l[cur + 1].name} в ${time(l[cur + 1].start)}" else "Это последний урок"
-                return "Сейчас: ${l[cur].name} · до ${time(l[cur].end)}" to second
+                return "Сейчас: ${l[cur].name} · ещё ${minsLeft(t, l[cur].end)} мин" to second
             }
             val next = l.indexOfFirst { t.isBefore(it.start) }
-            if (next > 0) return "Перемена до ${time(l[next].start)}" to "Дальше: ${l[next].name}"
+            if (next > 0) return "Перемена · ещё ${minsLeft(t, l[next].start)} мин" to "Дальше: ${l[next].name}"
             if (next == 0) return "Уроки в ${time(l[0].start)}" to "Первый: ${l[0].name}"
         }
         val today = now.toLocalDate()
@@ -109,7 +126,7 @@ object Schedule {
         return title to "$whenText: ${nl[0].name} в ${time(nl[0].start)}"
     }
 
-    // Ближайший момент, когда надо обновить виджет
+    // Ближайший звонок или полночь
     fun nextBoundary(now: LocalDateTime): LocalDateTime {
         val today = now.toLocalDate()
         val c = mutableListOf(today.plusDays(1).atStartOfDay())
@@ -118,5 +135,18 @@ object Schedule {
             c += today.atTime(it.end)
         }
         return c.filter { it.isAfter(now) }.sorted().first()
+    }
+
+    // Когда обновить виджет: каждую минуту, пока идут уроки, иначе на ближайшем звонке
+    fun nextUpdate(now: LocalDateTime): LocalDateTime {
+        val b = nextBoundary(now)
+        val l = lessonsFor(now.dayOfWeek)
+        val t = now.toLocalTime()
+        val active = l.isNotEmpty() && !t.isBefore(l.first().start) && t.isBefore(l.last().end)
+        if (active) {
+            val m = now.plusMinutes(1).withSecond(0).withNano(0)
+            return if (m.isBefore(b)) m else b
+        }
+        return b
     }
 }
