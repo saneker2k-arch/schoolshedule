@@ -86,6 +86,29 @@ object Schedule {
         return ScheduleView(title, "$whenText: ${nl.size} уроков, начало в ${time(nl[0].start)}", nl, -1, 0)
     }
 
+    // Две короткие строки для маленького виджета и уведомления: "сейчас" и "дальше"
+    fun brief(now: LocalDateTime): Pair<String, String> {
+        val l = lessonsFor(now.dayOfWeek)
+        val t = now.toLocalTime()
+        if (l.isNotEmpty()) {
+            val cur = l.indexOfFirst { !t.isBefore(it.start) && t.isBefore(it.end) }
+            if (cur >= 0) {
+                val second = if (cur + 1 < l.size) "Дальше: ${l[cur + 1].name} в ${time(l[cur + 1].start)}" else "Это последний урок"
+                return "Сейчас: ${l[cur].name} · до ${time(l[cur].end)}" to second
+            }
+            val next = l.indexOfFirst { t.isBefore(it.start) }
+            if (next > 0) return "Перемена до ${time(l[next].start)}" to "Дальше: ${l[next].name}"
+            if (next == 0) return "Уроки в ${time(l[0].start)}" to "Первый: ${l[0].name}"
+        }
+        val today = now.toLocalDate()
+        var d = today.plusDays(1)
+        while (lessonsFor(d.dayOfWeek).isEmpty()) d = d.plusDays(1)
+        val nl = lessonsFor(d.dayOfWeek)
+        val title = if (l.isEmpty()) "Выходной" else "Уроки закончились"
+        val whenText = if (d == today.plusDays(1)) "Завтра" else whenWord.getValue(d.dayOfWeek).replaceFirstChar { it.uppercase() }
+        return title to "$whenText: ${nl[0].name} в ${time(nl[0].start)}"
+    }
+
     // Ближайший момент, когда надо обновить виджет
     fun nextBoundary(now: LocalDateTime): LocalDateTime {
         val today = now.toLocalDate()

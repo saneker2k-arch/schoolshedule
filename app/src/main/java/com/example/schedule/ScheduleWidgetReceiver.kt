@@ -30,6 +30,8 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
             CoroutineScope(Dispatchers.Default).launch {
                 try {
                     glanceAppWidget.updateAll(context)
+                    ScheduleSmallWidget().updateAll(context)
+                    LockNotification.refresh(context)
                 } finally {
                     pending.finish()
                 }
